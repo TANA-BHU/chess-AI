@@ -1,14 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { Chessboard } from "react-chessboard";
 import { chessAPI, type GameState } from "./api";
 
 function App() {
   const [gameId, setGameId] = useState("");
   const [game, setGame] = useState<GameState | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   async function startGame() {
     try {
       setError("");
+      setSelected(null);
       const response = await chessAPI.createGame();
       setGameId(response.game_id);
       setGame(response.state);
@@ -21,18 +24,113 @@ function App() {
     startGame();
   }, []);
 
+  // Match from+to against the backend's legal moves (handles promotion -> queen)
+  function findMove(from: string, to: string): string | null {
+    if (!game) return null;
+    const uci = from + to;
+    if (game.legal_moves.includes(uci)) return uci;
+    if (game.legal_moves.includes(uci + "q")) return uci + "q";
+    return null;
+  }
+
+  async function sendMove(uci: string) {
+    try {
+      setError("");
+      setGame(await chessAPI.makeMove(gameId, uci));
+    } catch (err) {
+      setError(String(err));
+    }
+    setSelected(null);
+  }
+
+  async function undo() {
+    try {
+      setError("");
+      setSelected(null);
+      setGame(await chessAPI.undo(gameId));
+    } catch (err) {
+      setError(String(err));
+    }
+  }
+
+  function handleDrop({
+    sourceSquare,
+    targetSquare,
+  }: {
+    sourceSquare: string;
+    targetSquare: string | null;
+  }) {
+    if (!targetSquare) return false;
+    const uci = findMove(sourceSquare, targetSquare);
+    if (!uci) return false;
+    sendMove(uci);
+    return true;
+  }
+
+  function handleSquareClick({ square }: { square: string }) {
+    if (selected) {
+      const uci = findMove(selected, square);
+      if (uci) {
+        sendMove(uci);
+        return;
+      }
+    }
+    setSelected(square);
+  }
+
+  // Legal move highlighting
+  const squareStyles: Record<string, CSSProperties> = {};
+  if (selected && game) {
+    squareStyles[selected] = { background: "rgba(255, 255, 0, 0.4)" };
+    game.legal_moves
+      .filter((m) => m.startsWith(selected))
+      .forEach((m) => {
+        squareStyles[m.slice(2, 4)] = {
+          background:
+            "radial-gradient(circle, rgba(0,0,0,0.25) 25%, transparent 26%)",
+        };
+      });
+  }
+
+  // PGN = headers + blank line + moves
+  const moves = game ? game.pgn.split("\n\n")[1] ?? "" : "";
+
+  let status = "";
+  if (game) {
+    if (game.is_checkmate) status = `Checkmate! Result: ${game.result}`;
+    else if (game.is_stalemate) status = "Stalemate (draw)";
+    else if (game.is_game_over) status = `Game over: ${game.result}`;
+    else status = `${game.turn}'s turn${game.is_check ? " (check!)" : ""}`;
+  }
+
   return (
-    <main style={{ padding: 40 }}>
+    <main style={{ padding: 40, maxWidth: 520, margin: "0 auto" }}>
       <h1>Grandmaster AI</h1>
-      <button onClick={startGame}>New Game</button>
-      {error && <p>{error}</p>}
+
+      <div style={{ marginBottom: 12 }}>
+        <button onClick={startGame}>New Game</button>{" "}
+        <button onClick={undo} disabled={!game || game.move_count === 0}>
+          Undo
+        </button>
+      </div>
+
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+
       {game && (
         <>
-          <h2>Backend Connected!</h2>
-          <p>Game ID: {gameId}</p>
-          <p>Turn: {game.turn}</p>
-          <p>Legal moves: {game.legal_moves.length}</p>
-          <p>FEN: {game.fen}</p>
+          <Chessboard
+            options={{
+              position: game.fen,
+              onPieceDrop: handleDrop,
+              onSquareClick: handleSquareClick,
+              squareStyles,
+              allowDragging: !game.is_game_over,
+            }}
+          />
+          <h3>{status}</h3>
+          <p style={{ wordBreak: "break-word" }}>
+            <strong>Moves:</strong> {moves}
+          </p>
         </>
       )}
     </main>
