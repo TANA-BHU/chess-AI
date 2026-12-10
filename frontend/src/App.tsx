@@ -7,6 +7,8 @@ function App() {
   const [game, setGame] = useState<GameState | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [skill, setSkill] = useState(5);
+  const [thinking, setThinking] = useState(false);
 
   async function startGame() {
     try {
@@ -26,7 +28,7 @@ function App() {
 
   // Match from+to against the backend's legal moves (handles promotion -> queen)
   function findMove(from: string, to: string): string | null {
-    if (!game) return null;
+    if (!game || thinking) return null;
     const uci = from + to;
     if (game.legal_moves.includes(uci)) return uci;
     if (game.legal_moves.includes(uci + "q")) return uci + "q";
@@ -34,20 +36,31 @@ function App() {
   }
 
   async function sendMove(uci: string) {
+    setSelected(null);
     try {
       setError("");
-      setGame(await chessAPI.makeMove(gameId, uci));
+      const afterHuman = await chessAPI.makeMove(gameId, uci);
+      setGame(afterHuman);
+      if (!afterHuman.is_game_over) {
+        setThinking(true);
+        setGame(await chessAPI.aiMove(gameId, skill));
+      }
     } catch (err) {
       setError(String(err));
+    } finally {
+      setThinking(false);
     }
-    setSelected(null);
   }
 
   async function undo() {
     try {
       setError("");
       setSelected(null);
-      setGame(await chessAPI.undo(gameId));
+      let state = await chessAPI.undo(gameId);
+      if (state.turn === "black" && state.move_count > 0) {
+        state = await chessAPI.undo(gameId);
+      }
+      setGame(state);
     } catch (err) {
       setError(String(err));
     }
@@ -101,6 +114,7 @@ function App() {
     else if (game.is_stalemate) status = "Stalemate (draw)";
     else if (game.is_game_over) status = `Game over: ${game.result}`;
     else status = `${game.turn}'s turn${game.is_check ? " (check!)" : ""}`;
+    if (thinking) status = "Stockfish is thinking...";
   }
 
   return (
@@ -109,9 +123,25 @@ function App() {
 
       <div style={{ marginBottom: 12 }}>
         <button onClick={startGame}>New Game</button>{" "}
-        <button onClick={undo} disabled={!game || game.move_count === 0}>
+        <button
+          onClick={undo}
+          disabled={!game || game.move_count === 0 || thinking}
+        >
           Undo
-        </button>
+        </button>{" "}
+        <label>
+          Difficulty:{" "}
+          <select
+            value={skill}
+            onChange={(e) => setSkill(Number(e.target.value))}
+          >
+            <option value={1}>Beginner</option>
+            <option value={5}>Casual</option>
+            <option value={10}>Club</option>
+            <option value={15}>Strong</option>
+            <option value={20}>Maximum</option>
+          </select>
+        </label>
       </div>
 
       {error && <p style={{ color: "crimson" }}>{error}</p>}
@@ -124,7 +154,7 @@ function App() {
               onPieceDrop: handleDrop,
               onSquareClick: handleSquareClick,
               squareStyles,
-              allowDragging: !game.is_game_over,
+              allowDragging: !game.is_game_over && !thinking,
             }}
           />
           <h3>{status}</h3>

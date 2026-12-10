@@ -53,4 +53,9 @@ export const chessAPI = {
     request<GameState>(`/games/${id}/undo`, {
       method: "POST",
     }),
+
+  aiMove: (id: string, skill: number) =>
+    request<GameState>(`/games/${id}/ai-move?skill=${skill}`, {
+      method: "POST",
+    }),
 };
