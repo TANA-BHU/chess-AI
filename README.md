@@ -2,16 +2,6 @@
 
 Stage 01: FastAPI chess backend foundation.
 
-## Setup (Ubuntu)
-```bash
-unzip grandmaster-ai-starter.zip
-cd grandmaster-ai
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
 ## Run and test
 ```bash
 uvicorn app.main:app --reload
