@@ -1,0 +1,20 @@
+data:
+  games_file: data/games.txt
+  vocab_file: data/vocab.json
+  max_len: 256          # 200 plies max + bos/eos
+  val_fraction: 0.02
+  max_games: 2000  
+
+model:
+  d_model: 256
+  n_layers: 6
+  n_heads: 8
+  dropout: 0.1
+
+train:
+  batch_size: 32
+  lr: 3.0e-4
+  epochs: 5
+  dtype: bf16           # the 3050 supports bf16
+  log_every: 100
+  ckpt_dir: checkpoints
